@@ -1,0 +1,14 @@
+{
+  "deepseek/deepseek-v4.1-flash-1017": {"benchlm": "70.0 (#21/1039)", "aa": "32 max / 29 high"},
+  "openai/gpt-5-nano": {"benchlm": "40.9 (#151/216)", "aa": "deprecated"},
+  "deepseek/deepseek-v4.1-flash": {"benchlm": "n/a", "aa": "n/a"},
+  "thinkingmachines/inkling-2-mini": {"benchlm": "n/a", "aa": "20"},
+  "tencent/hy4-flash": {"benchlm": "unranked", "aa": "flagship 35"},
+  "google/gemma-4-26b-a4b-it": {"benchlm": "coding #155/180", "aa": "4 (reasoning)"},
+  "z-ai/glm-5.3-flash": {"benchlm": "57.8 (#67/1039)", "aa": "28"},
+  "qwen/qwen3.5-flash-02-23": {"benchlm": "37.4 (#173/216)", "aa": "n/a"},
+  "minimax/minimax-m3.1-flash": {"benchlm": "67.3 (#29/1039)", "aa": "29.1"},
+  "google/gemini-2.5-flash-lite": {"benchlm": "n/a", "aa": "n/a"},
+  "openai/gpt-6-luna": {"benchlm": "n/a", "aa": "28"},
+  "meta-llama/llama-4-scout": {"benchlm": "n/a", "aa": "n/a"}
+}
