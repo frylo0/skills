@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Тонкая точка входа. Вся логика — в пакете statexp/."""
+"""Thin entry point. All logic lives in statoc/."""
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from statexp.cli import main  # noqa: E402
+from statoc.cli import main  # noqa: E402
 
 if __name__ == "__main__":
     main()
