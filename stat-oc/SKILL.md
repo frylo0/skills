@@ -1,114 +1,129 @@
 ---
 name: stat-oc
 description: >-
-  Finds where an OpenCode project wastes money and time by reading opencode.db:
-  fat context, expensive steps, reasoning spend, slow commands, sleep-polling,
-  failed/duplicate/aborted calls. Prints a ranked list of problems with a fix.
-  USE WHEN: «куда уходят токены», «почему проект дорогой», «разбери этот чат»,
-  «что чинить в AGENTS.md», audit of agent flow or a single session.
-  NOT FOR: reading logs, editing code, pricing research, other assistants.
+  Анализ работы агента, плохих сессий, по проекту или за время.
+  USE WHEN: Куда уходят токены, Разбери этот чат, Сбор статистики работы агента, Предложи улучшение харнеса / работы агента.
+  NOT FOR: Чтение логов, Правка кода.
 disable-model-invocation: true
 ---
 
 # stat-oc
 
-A debug tool, not an archive. It reads the OpenCode database, finds the biggest
-waste, prints problems in plain language with one concrete fix each, and exits.
+Дебаг-инструмент. Читает `opencode.db` только на чтение, считает
+потери, печатает проблемы и выходит. Отчёт в файл не пишет.
 
-**It never writes files.** The database is the source; a saved report would go
-stale and would not answer "did it get better after the fix".
+Единственное, что скилл создаёт, — заметка об отложенном чате.
 
-## Run it
+## Выбрать режим
 
-`<skill>` is this skill's directory.
+`<skill>` — каталог этого скилла.
+
+| Человек говорит | Команда |
+| --- | --- |
+| «разбери этот проект» | `python3 <skill>/scripts/stat_oc.py` |
+| «за последние 2 недели» | `... --since 2w` |
+| «разбери этот чат» | `... --session <id>` |
+| «все проекты» | `... --all` |
+| «отложи этот чат: <причина>» | `... --postpone --text "<причина>"` |
+| «разбери отложенные здесь» | `... --postponed` |
+| «разбери все отложенные за всё время» | `... --postponed --all` |
+| «какие есть проекты» | `... --list-projects` |
+
+`--project PATH` заменяет текущий каталог. Фильтры `--since`, `--agent`,
+`--model` работают во всех режимах. `--top N`, `--all-findings`, `--json` —
+как обычно.
+
+## Отложить чат
 
 ```sh
-python3 <skill>/scripts/stat_oc.py                    # current project, all time
-python3 <skill>/scripts/stat_oc.py --since 14d        # current project, last 14 days
-python3 <skill>/scripts/stat_oc.py --session <id>     # one chat (id prefix is enough)
-python3 <skill>/scripts/stat_oc.py --agent build
-python3 <skill>/scripts/stat_oc.py --model deepseek/deepseek-v4.1-flash-1017
-python3 <skill>/scripts/stat_oc.py --all              # every project
-python3 <skill>/scripts/stat_oc.py --list-projects    # what can be analyzed
+python3 <skill>/scripts/stat_oc.py --postpone --text "правил не те файлы"
 ```
 
-Useful flags: `--top N` (default 5), `--all-findings`, `--minute-rate 0.25`
-($ per minute, only to rank time against money), `--json`.
+- Без id берётся `$OPENCODE_SESSION_ID` — чат, в котором ты сейчас.
+- Файл: `<корень проекта>/.tmp/stat/postponed-<id>.md`.
+- Внутри одна строка: текст из `--text`. Без `--text` — заголовок чата.
+- Корень проекта берётся из базы по сессии, а не из текущего каталога.
+- Дочерний чат сохраняется под id корневого.
+- Повторная пометка перезаписывает тот же файл.
+- Выписать короткую суть о чем был чат по итогу.
 
-## What the agent does
+## Как ищутся отложенные
 
-1. Pick the scope from what the user asked; when unsure, use the project of the
-   current directory and say which path you analyzed.
-2. Run the script. Show its output **as is**.
-3. Never invent or recompute numbers: every figure is in the script output.
-   You may add at most a short paragraph tying one finding to the user's question.
-4. Do not save the report. If the user asks for a file, run with `--json` or copy
-   the text — but do not make it a habit.
+1. Взять корни проектов из базы: `project`, `project_directory`.
+2. Для текущего проекта оставить только его корни; с `--all` — все.
+3. Найти `<корень>/.tmp/stat/postponed-*.md`.
+4. Взять id сессий из имён файлов.
+5. Добавить дочерние сессии этих чатов.
+6. Посчитать метрики и проблемы обычными правилами.
 
-If the script reports unsupported schema or a missing table, say so and stop.
-Do not guess columns.
+Индекса нет: файл — источник правды. Сессия, которой уже нет в базе, остаётся
+в выводе с пометкой «нет в БД».
 
-## Scope
+Скилл не удаляет заметки и не предлагает их удалить.
 
-| flag | meaning |
-| --- | --- |
-| none | project that contains the current directory |
-| `--project PATH` | project that contains PATH |
-| `--session ID` | one chat (prefix works) |
-| `--all` | every project in the database |
-| `--since 7d` | sessions active since: `24h`, `7d`, `2w`, or a date |
-| `--agent` / `--model` | filter sessions after loading |
+## Что делает агент
 
-One "chat" in the report is a root session plus its subagent children.
+1. Определи режим по фразе человека. Если фраза однозначна, не переспрашивай.
+2. Запусти скрипт.
+3. Покажи вывод как есть.
+4. Не пересчитывай числа и не добавляй своих. Можно один абзац, связывающий
+   находку с вопросом.
+5. Отчёт не сохраняй.
 
-## Output
+Если скрипт сообщает о неподдерживаемой схеме или отсутствующей таблице —
+скажи об этом и остановись. Колонки не угадывай.
 
-```
-# <project>
+## Вывод
 
-87 чатов · 8463 шагов · $455 · контекст медиана 98k (пик 223k) · компакций 39
+За основу возьми такое форматирование (можно менять формат под задачу, часть явно опциональная):
+
+```md
+# Отложенные — /home/me/proj
+
+2 чата · 366 шагов · $58 · контекст медиана 96k (пик 174k)
+
+## Отложенные
+
+- **11.12** `proj` · `ses_da57b4ed` · «правил не те файлы»
+- **03.12** `bg` · `ses_9f21c3a0` · «сломал сборку» · нет в БД
 
 ## Проблемы
 
-1. **[деньги] Контекст упирается в потолок.** Медиана 98k, пик 223k, компакций 39.
-   Токены выше 50k стоили ≈$175. ...
-   → Держать контекст ниже 50k: новый чат, делить задачу, grep вместо cat ...
+1. **[деньги] Контекст упирается в потолок.** ...
+   → Держать контекст ниже 50k: новый чат, делить задачу, `grep` вместо `cat`.
 
-_Показаны 5 из 8. Эти 5 — ≈97% найденных потерь. Ещё 3: ... Полный список — `--all-findings`._
+_Показаны 1 из 3. ≈20% по принципу Парето (20-80). Вывести остальное?
 ```
 
-The footer is deliberate: five problems are the Pareto set. If the user wants
-the tail, `--all-findings`.
+Пять проблем — это Парето-набор. Хвост доступен через `--all-findings`.
 
-Areas: `деньги`, `время`, `качество`.
+## Правила
 
-## Rules (all computed, never guessed)
-
-| key | fires when | measures |
+| key | когда срабатывает | что меряет |
 | --- | --- | --- |
-| `context` | prompt above 50k or compactions | cost of excess context + static prefix + tool-output share |
-| `step_outlier` | one chat far above project p90 | money on excess steps |
-| `reasoning_share` | reasoning ≥40% of generated | output-priced thinking |
-| `cache_miss` | cache hit <80% | full-price input |
-| `sleep_polling` | ≥3 `sleep N` calls | minutes spent sleeping |
-| `long_tools` | calls over 60s | extra minutes (capped per call) |
-| `aborted` | ≥3 aborted steps | $ and minutes |
-| `provider_errors` | ≥3 provider errors | minutes and error types |
-| `failing_tool` | one tool fails ≥10% | extra steps |
-| `duplicates` | same call repeated | minutes |
+| `context` | промпт выше 50k или есть компакции | цена лишнего контекста, статический префикс, вывод инструментов |
+| `step_outlier` | один чат сильно выше p90 проекта | деньги на лишних шагах |
+| `reasoning_share` | reasoning ≥40% сгенерированного | мышление по цене выхода |
+| `cache_miss` | попадание в кэш <80% | вход по полной цене |
+| `sleep_polling` | ≥3 вызова `sleep N` | минуты ожидания |
+| `long_tools` | вызовы дольше 60 с | лишние минуты, с потолком на вызов |
+| `aborted` | ≥3 отменённых шага | деньги и минуты |
+| `provider_errors` | ≥3 ошибки провайдера | минуты и типы ошибок |
+| `failing_tool` | один инструмент падает ≥10% | лишние шаги |
+| `duplicates` | одинаковый вызов повторён | минуты |
 
-Impact = `money + minutes × minute_rate`; that is only a ranking key.
+Влияние = `деньги + минуты × minute_rate`; это только ключ сортировки.
 
-## Caveats
+## Ограничения
 
-- **Schema drift.** All SQL lives in `scripts/statoc/db.py`. Missing optional
-  tables (parts, instruction state) degrade the report; missing required tables
-  stop it with a clear message.
-- **Prices** are fitted from the project's own `cost` rows. With fewer than ~30
-  priced calls the script falls back to defaults, so money estimates are rough.
-- **Estimates are upper bounds**, not invoices. A long chat may be long for a
-  reason; the finding is a prompt to look, not a verdict.
-- **One repo can have several project ids** (OpenCode hashes changed between
-  versions). The resolver takes all ids of the deepest matching worktree.
-- Slow commands interrupted by the user are capped when summing the waste, so
-  one hung command cannot dominate the totals.
+- **Схема меняется.** Весь SQL живёт в `scripts/statoc/db.py`. Пропавшие
+  необязательные таблицы ухудшают отчёт, пропавшие обязательные останавливают
+  с понятным сообщением.
+- **Цены подбираются** из строк `cost` этого же проекта. Меньше ~30 платных
+  вызовов — скрипт берёт значения по умолчанию, деньги приблизительны.
+- **Оценки — верхняя граница**, не счёт. Долгий чат может быть долгим по делу;
+  находка — повод посмотреть, а не приговор.
+- **У одного репозитория бывает несколько `project_id`.** Резолвер берёт все id
+  самого глубокого совпавшего worktree.
+- **Прерванные команды ограничены** при суммировании, чтобы одна зависшая
+  команда не съедала весь итог.

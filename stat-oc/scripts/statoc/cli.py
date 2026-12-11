@@ -9,7 +9,7 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import db, loader, report
+from . import db, loader, postponed, report
 from .findings import collect, usd
 from .metrics import build_scope, estimate_prices, session_metrics
 
@@ -53,6 +53,19 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--minute-rate", type=float, default=0.25, help="$ per minute, used to rank time vs money")
     p.add_argument("--json", action="store_true", help="machine-readable output")
     p.add_argument("--list-projects", action="store_true", help="list projects with session counts")
+    p.add_argument(
+        "--postpone",
+        nargs="?",
+        const="",
+        metavar="ID",
+        help="remember a chat for later; no id means this chat",
+    )
+    p.add_argument("--text", help="one line for the postponed note (default: session title)")
+    p.add_argument(
+        "--postponed",
+        action="store_true",
+        help="analyze only chats marked with --postpone",
+    )
     return p
 
 
@@ -85,6 +98,37 @@ def resolve_ids(c, args) -> tuple[list[str], str, str | None]:
     return ids, db.project_label(c, project_ids[0]), str(root)
 
 
+def resolve_postponed(c, args) -> tuple[list[str], str, list[postponed.Postponed]]:
+    """Marked chats in scope plus every subagent below them."""
+    rows = loader.session_rows(c)
+
+    if args.all:
+        roots = db.project_roots(c)
+        label = "все проекты"
+    else:
+        root = Path(args.project or os.getcwd())
+        project_ids = db.resolve_projects(c, str(root))
+        if not project_ids:
+            raise SystemExit(
+                f"stat-oc: {root} is not inside a known OpenCode project.\n"
+                "Use --list-projects to see them, or --postponed --all."
+            )
+        roots = []
+        for project_id in project_ids:
+            worktree = db.worktree_for_project(c, project_id)
+            if worktree and worktree not in roots:
+                roots.append(worktree)
+        roots = roots or [str(root)]
+        label = db.project_label(c, project_ids[0])
+
+    marks = postponed.discover(roots)
+    if not marks:
+        raise SystemExit(f"stat-oc: нет отложенных чатов · {label}")
+
+    ids = postponed.descendants(rows, {m.sid for m in marks})
+    return ids, label, marks
+
+
 def list_projects(c) -> None:
     sql = (
         "select coalesce(p.worktree, p.id) as worktree, count(s.id) as n, "
@@ -96,6 +140,32 @@ def list_projects(c) -> None:
         print(f"{row['n']:5}  {usd(float(row['cost'])):>9}  {row['worktree']}")
 
 
+def _postponed_view(marks, metrics_all, selected, known_ids) -> list[dict]:
+    """Mark rows for the report, keeping only what passed the filters."""
+    by_root: dict[str, object] = {}
+    for m in metrics_all:
+        by_root.setdefault(m.root, m)
+    shown = {m.root for m in selected}
+
+    rows = []
+    for mark in marks:
+        in_db = mark.sid in known_ids
+        if mark.sid in by_root and mark.sid not in shown:
+            continue
+        metric = by_root.get(mark.sid)
+        rows.append(
+            {
+                "sid": mark.sid,
+                "date": metric.started if metric else mark.mtime * 1000,
+                "project": mark.project,
+                "text": mark.text,
+                "in_db": in_db,
+            }
+        )
+    rows.sort(key=lambda row: -row["date"])
+    return rows
+
+
 def main(argv: list[str] | None = None) -> None:
     args = parser().parse_args(argv)
     c = db.connect(args.db)
@@ -105,14 +175,31 @@ def main(argv: list[str] | None = None) -> None:
         list_projects(c)
         return
 
-    ids, label, project_hint = resolve_ids(c, args)
-    if not ids:
-        raise SystemExit(f"stat-oc: no sessions in {label}. Try --all or --list-projects.")
+    if args.postpone is not None:
+        sid = args.postpone.strip() or postponed.current_session()
+        if not sid:
+            raise SystemExit(
+                "stat-oc: --postpone needs a session id outside an OpenCode chat"
+            )
+        path = postponed.write(c, sid, args.text or "")
+        print(f"Отложено: {path}")
+        return
+
+    marks: list[postponed.Postponed] = []
+    if args.postponed:
+        if args.session:
+            raise SystemExit("stat-oc: use either --postponed or --session")
+        ids, label, marks = resolve_postponed(c, args)
+        project_hint = None
+    else:
+        ids, label, project_hint = resolve_ids(c, args)
+        if not ids:
+            raise SystemExit(f"stat-oc: no sessions in {label}. Try --all or --list-projects.")
 
     blobs = loader.load_blobs(c, caps)
     sessions = loader.load_sessions(c, caps, ids)
     metrics_all = [m for m in (session_metrics(s, blobs) for s in sessions) if m.steps]
-    if not metrics_all:
+    if not metrics_all and not marks:
         raise SystemExit("stat-oc: sessions have no assistant steps")
 
     prices, model_prices = estimate_prices(sessions)
@@ -128,16 +215,31 @@ def main(argv: list[str] | None = None) -> None:
             continue
         selected.append(m)
 
-    if not selected:
+    if not selected and not marks:
         raise SystemExit("stat-oc: no sessions match the filters")
 
     scope = build_scope(label, selected, prices, model_prices)
     findings = collect(scope, args.minute_rate)
+    known_ids = {s.id for s in sessions}
+    postponed_view = (
+        _postponed_view(marks, metrics_all, selected, known_ids) if marks else None
+    )
+    if args.postponed and not postponed_view:
+        raise SystemExit("stat-oc: no postponed sessions match the filters")
 
     single = bool(args.session) or (
-        len(scope.metrics) == 1
+        not args.postponed
+        and len(scope.metrics) == 1
         and not (args.all or args.since or args.agent or args.model)
     )
+    filters = ""
+    if args.since:
+        filters += f" · за {args.since}"
+    if args.agent:
+        filters += f" · агент {args.agent}"
+    if args.model:
+        filters += f" · модель {args.model}"
+
     if single:
         m = scope.metrics[0]
         title = m.title
@@ -151,17 +253,21 @@ def main(argv: list[str] | None = None) -> None:
                 "сессия " + m.sid[:16],
             ]
         )
+    elif args.postponed:
+        title = f"Отложенные — {label}"
+        if scope.metrics:
+            subtitle = report.totals_line(scope)
+            if not scope.priced:
+                subtitle += " · цены нет: модели бесплатные"
+        else:
+            subtitle = "_в базе нет ни одной из отложенных сессий_"
+        subtitle += filters
     else:
         title = label
         subtitle = report.totals_line(scope)
         if not scope.priced:
             subtitle += " · цены нет: модели бесплатные"
-        if args.since:
-            subtitle += f" · за {args.since}"
-        if args.agent:
-            subtitle += f" · агент {args.agent}"
-        if args.model:
-            subtitle += f" · модель {args.model}"
+        subtitle += filters
 
     if args.json:
         payload = {
@@ -179,6 +285,8 @@ def main(argv: list[str] | None = None) -> None:
                 for f in findings
             ],
         }
+        if postponed_view:
+            payload["postponed"] = postponed_view
         print(json.dumps(payload, ensure_ascii=False, indent=2, default=str))
         return
 
@@ -192,6 +300,7 @@ def main(argv: list[str] | None = None) -> None:
             show_all=args.all_findings,
             minute_rate=args.minute_rate,
             session=single,
+            postponed=postponed_view,
         )
     )
 

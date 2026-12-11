@@ -76,3 +76,74 @@ def project_label(c: sqlite3.Connection, project_id: str) -> str:
     except sqlite3.Error:
         pass
     return project_id
+
+
+def worktree_for_project(c: sqlite3.Connection, project_id: str) -> str | None:
+    """Project root for a project id, falling back to its registered directories."""
+    try:
+        row = c.execute("select worktree from project where id=?", (project_id,)).fetchone()
+        if row and row[0]:
+            return str(row[0])
+    except sqlite3.Error:
+        pass
+    try:
+        row = c.execute(
+            "select directory from project_directory where project_id=? "
+            "order by length(directory) limit 1",
+            (project_id,),
+        ).fetchone()
+        if row and row[0]:
+            return str(row[0])
+    except sqlite3.Error:
+        pass
+    return None
+
+
+def project_roots(c: sqlite3.Connection) -> list[str]:
+    """Every project root the database knows about, deduplicated."""
+    roots: list[str] = []
+    try:
+        roots += [r[0] for r in c.execute("select worktree from project where worktree is not null")]
+    except sqlite3.Error:
+        pass
+    try:
+        roots += [
+            r[0]
+            for r in c.execute(
+                "select directory from project_directory where directory is not null"
+            )
+        ]
+    except sqlite3.Error:
+        pass
+
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in roots:
+        root = str(Path(raw).resolve())
+        if root in seen:
+            continue
+        seen.add(root)
+        out.append(root)
+    return out
+
+
+def session_info(c: sqlite3.Connection, session_id: str) -> dict | None:
+    """Session row plus the root chat and project root it belongs to."""
+    try:
+        row = c.execute(
+            "select id, parent_id, directory, title, project_id from session_v2 where id=?",
+            (session_id,),
+        ).fetchone()
+    except sqlite3.Error:
+        return None
+    if not row:
+        return None
+    info = dict(row)
+    root = info.get("parent_id") or info.get("id")
+    project_id = info.get("project_id")
+    info["root"] = root
+    info["worktree"] = (
+        (worktree_for_project(c, project_id) if project_id else None)
+        or info.get("directory")
+    )
+    return info

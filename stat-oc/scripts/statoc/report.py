@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import statistics
 from datetime import datetime
+from pathlib import Path
 
 from .findings import Finding, k, pct, plural, usd
 from .metrics import Scope
@@ -52,6 +53,20 @@ def _session_numbers(scope: Scope) -> str:
     return " · ".join(bits)
 
 
+def _postponed_section(rows: list[dict]) -> list[str]:
+    lines = ["## Отложенные", ""]
+    for row in rows:
+        project = Path(row["project"]).name or row["project"]
+        text = row["text"] or "(без описания)"
+        tail = "" if row["in_db"] else " · нет в БД"
+        lines.append(
+            f"- **{date_short(row['date'])}** `{project}` · "
+            f"`{row['sid'][:12]}` · «{text}»{tail}"
+        )
+    lines.append("")
+    return lines
+
+
 def render(
     scope: Scope,
     findings: list[Finding],
@@ -62,12 +77,16 @@ def render(
     show_all: bool = False,
     minute_rate: float = 0.25,
     session: bool = False,
+    postponed: list[dict] | None = None,
 ) -> str:
     lines = [f"# {title}", "", subtitle, ""]
 
     if session:
         lines.append(_session_numbers(scope))
         lines.append("")
+
+    if postponed:
+        lines.extend(_postponed_section(postponed))
 
     if not findings:
         lines.append("## Проблемы")
