@@ -1,8 +1,7 @@
 ---
 name: opencode-tpl
 description: Apply, merge, and manage project OpenCode config templates (e.g. the RWB provider)
-metadata:
-  opencode/autoinvoke: false
+disable-model-invocation: true
 ---
 
 # opencode-tpl — project config template skill
