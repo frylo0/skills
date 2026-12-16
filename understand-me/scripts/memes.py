@@ -2,6 +2,7 @@
 """Сборка и проверка реестра мемов.
 
     memes.py build [--cases]   # рабочий вид в stdout (--cases — с "Где всплыло")
+    memes.py list              # короткий список: имя, статус, суть
     memes.py check             # проверить поля и статусы
 
 По умолчанию папка ~/.config/opencode/memes, можно переопределить --dir.
@@ -15,7 +16,7 @@ from pathlib import Path
 FIELD_RE = re.compile(r"^\*\*([^*]+?):\*\*\s*(.*)$")
 
 REQUIRED = ["Суть", "Когда", "Иначе боль", "Не про", "Где всплыло", "Статус", "Откуда"]
-OPTIONAL = ["Повторов", "Родитель", "Причина", "Открыто"]
+OPTIONAL = ["Повторов", "Причина", "Открыто"]
 
 STATUSES = ["на своём опыте", "на чужом опыте", "на словах", "под вопросом", "устарел"]
 SOURCES = [
@@ -82,10 +83,16 @@ def check(dirpath: Path) -> int:
             if key not in REQUIRED and key not in OPTIONAL:
                 print(f"{where} — неизвестное поле «{key}»")
                 errors += 1
-        parent = fields.get("Родитель")
-        if parent and not (dirpath / f"{parent}.md").exists():
-            print(f"{where} — родитель «{parent}» не найден")
+    seen = {}
+    for path, name, fields in load(dirpath):
+        essence = re.sub(r"\W+", " ", fields.get("Суть", "").lower()).strip()
+        if not essence:
+            continue
+        if essence in seen:
+            print(f"{path.name}: «{name}» — дубль «Суть» с «{seen[essence]}»")
             errors += 1
+        else:
+            seen[essence] = name
     if errors:
         print(f"\nвсего ошибок: {errors}")
         return 1
@@ -119,7 +126,7 @@ def build(dirpath: Path, with_cases: bool) -> str:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("command", choices=["build", "check"])
+    ap.add_argument("command", choices=["build", "list", "check"])
     ap.add_argument("--dir", type=Path, default=DEFAULT_DIR)
     ap.add_argument("--cases", action="store_true", help="включить «Где всплыло»")
     args = ap.parse_args()
@@ -127,6 +134,10 @@ def main():
 
     if args.command == "check":
         sys.exit(check(dirpath))
+    if args.command == "list":
+        for path, name, fields in load(dirpath):
+            print(f"- {name} · {fields.get('Статус', '?')} · {fields.get('Суть', '')}")
+        return
     print(build(dirpath, args.cases), end="")
 
 
