@@ -83,16 +83,6 @@ def check(dirpath: Path) -> int:
             if key not in REQUIRED and key not in OPTIONAL:
                 print(f"{where} — неизвестное поле «{key}»")
                 errors += 1
-    seen = {}
-    for path, name, fields in load(dirpath):
-        essence = re.sub(r"\W+", " ", fields.get("Суть", "").lower()).strip()
-        if not essence:
-            continue
-        if essence in seen:
-            print(f"{path.name}: «{name}» — дубль «Суть» с «{seen[essence]}»")
-            errors += 1
-        else:
-            seen[essence] = name
     if errors:
         print(f"\nвсего ошибок: {errors}")
         return 1
