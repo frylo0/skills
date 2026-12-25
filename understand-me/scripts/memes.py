@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Сборка и проверка реестра мемов.
 
-    memes.py build [--cases]   # рабочий вид в stdout (--cases — с "Где всплыло")
+    memes.py build [--cases]   # рабочий вид в bundle.md (--cases — в bundle-cases.md)
     memes.py list              # короткий список: имя, статус, суть
     memes.py check             # проверить поля и статусы
 
@@ -30,6 +30,9 @@ SOURCES = [
 ARCHIVED = "устарел"
 
 DEFAULT_DIR = Path("~/.config/opencode/memes")
+BUNDLE = "bundle.md"
+BUNDLE_CASES = "bundle-cases.md"
+GENERATED = {BUNDLE, BUNDLE_CASES}
 
 
 def parse(path: Path):
@@ -57,7 +60,11 @@ def parse(path: Path):
 def load(dirpath: Path):
     if not dirpath.exists():
         return []
-    return [(p, *parse(p)) for p in sorted(dirpath.glob("*.md"))]
+    return [
+        (p, *parse(p))
+        for p in sorted(dirpath.glob("*.md"))
+        if p.name not in GENERATED
+    ]
 
 
 def check(dirpath: Path) -> int:
@@ -128,7 +135,9 @@ def main():
         for path, name, fields in load(dirpath):
             print(f"- {name} · {fields.get('Статус', '?')} · {fields.get('Суть', '')}")
         return
-    print(build(dirpath, args.cases), end="")
+    target = dirpath / (BUNDLE_CASES if args.cases else BUNDLE)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(build(dirpath, args.cases), encoding="utf-8")
 
 
 if __name__ == "__main__":

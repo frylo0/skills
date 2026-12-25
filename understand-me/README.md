@@ -13,13 +13,15 @@
 ```md
 ## understand-me
 - В начале каждой сессии вызывай скилл `understand-me`.
-- **Всегда получай полный вывод команд и скриптов** из `understand-me`, **НИКОГДА НЕ ОБРЕЗАЙ**.
+- Мемы собираются командой `python3 ~/.config/opencode/skills/understand-me/scripts/memes.py build` в файл `~/.config/opencode/memes/bundle.md`.
+- Читай `~/.config/opencode/memes/bundle.md` ЦЕЛИКОМ инструментом чтения файла. Если `read` вернул только часть (видно `lines X-Y` / обрезку) — дочитывай по offset, пока не прочитаешь весь файл. Не полагайся на stdout команды: агент жёстко обрезает его.
 - **КРИТИЧЕСКИ ВАЖНО!!! СЛЕДОВАТЬ И РУКОВОСТВОВАТЬСЯ МЕМАМИ ПОЛУЧЕННЫМИ НА СТАРТЕ СЕССИИ - МЕМЫ ЭТО ЗАКОНЫ КОТОРЫЕ ТЫ ОБЯЗАН СОБЛЮДАТЬ**.
+- **После авто-компакта** (в контексте появился любой из маркеров: `<conversation-checkpoint>`, `The following is a summary and serialized record of earlier conversation`, `This session is being continued from a previous conversation that ran out of context.`, `Another language model started to solve this problem and produced a summary of its thinking process.`, а также блок или заголовок `## Objective` / `checkpoint` / `summary`) — первым же действием заново прочитай `~/.config/opencode/memes/bundle.md` целиком (если `read` обрезает — дочитывай по offset, пока не прочитаешь все строки). Не продолжай задачу, пока не перечитаешь все мемы.
 ```
 
 > **ВНИМАНИЕ**: Без этого скопленные знания не будут доходить до агента.
 > 
-> Кричитески важно прописать это **именно в AGENTS.md** потому что инструкции скилла "не обрезать вывод" агенты игнорируют, тем самым часть мемов не доходит до агента.
+> Кричитески важно прописать это **именно в AGENTS.md** потому что инструкции скилла "не обрезать вывод / файл" агенты игнорируют, тем самым часть мемов не доходит до агента.
 
 ## Идея 
 
