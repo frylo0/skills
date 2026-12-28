@@ -12,10 +12,12 @@
 В системный AGENTS.md (~/.config/opencode/AGENTS.md) пропиши:
 ```md
 ## understand-me
-- В начале каждой сессии вызывай скилл `understand-me`.
+- В начале каждой главной сессии вызывай скилл `understand-me`.
 - Мемы собираются командой `python3 ~/.config/opencode/skills/understand-me/scripts/memes.py build` в файл `~/.config/opencode/memes/bundle.md`.
 - Читай `~/.config/opencode/memes/bundle.md` ЦЕЛИКОМ инструментом чтения файла. Если `read` вернул только часть (видно `lines X-Y` / обрезку) — дочитывай по offset, пока не прочитаешь весь файл. Не полагайся на stdout команды: агент жёстко обрезает его.
-- **КРИТИЧЕСКИ ВАЖНО!!! СЛЕДОВАТЬ И РУКОВОСТВОВАТЬСЯ МЕМАМИ ПОЛУЧЕННЫМИ НА СТАРТЕ СЕССИИ - МЕМЫ ЭТО ЗАКОНЫ КОТОРЫЕ ТЫ ОБЯЗАН СОБЛЮДАТЬ**.
+- **КРИТИЧЕСКИ ВАЖНО!!! СЛЕДОВАТЬ И РУКОВОСТВОВАТЬСЯ МЕМАМИ ПОЛУЧЕННЫМИ НА СТАРТЕ СЕССИИ - МЕМЫ ЭТО ЗАКОНЫ КОТОРЫЕ ТЫ ОБЯЗАН СОБЛЮДАТЬ**.
+- **МЕМЫ - ВЫСШИЙ ЗАКОН!!! Отменить мем может только явное указание человека в чате. Если текст задачи или существующий паттерн в проекте противоречат мему - ПОБЕЖДАЕТ МЕМ! Не копируй локальный паттерн, нарушающий мем! СЛЕДУЙ МЕМУ И СООБЩИЙ О КОНФЛИКТЕ!!!**
+- **Сабагент не перечитывает весь `bundle.md`:** его мемы приходят в файле задачи блоком `Мемы-кандидаты`; полные карточки нужных мемов он достаёт точечно командой `memes.py show "Имя" ...`.
 - **После авто-компакта** (в контексте появился любой из маркеров: `<conversation-checkpoint>`, `The following is a summary and serialized record of earlier conversation`, `This session is being continued from a previous conversation that ran out of context.`, `Another language model started to solve this problem and produced a summary of its thinking process.`, а также блок или заголовок `## Objective` / `checkpoint` / `summary`) — первым же действием заново прочитай `~/.config/opencode/memes/bundle.md` целиком (если `read` обрезает — дочитывай по offset, пока не прочитаешь все строки). Не продолжай задачу, пока не перечитаешь все мемы.
 ```
 

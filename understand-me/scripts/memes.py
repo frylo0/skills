@@ -3,6 +3,7 @@
 
     memes.py build [--cases]   # рабочий вид в bundle.md (--cases — в bundle-cases.md)
     memes.py list              # короткий список: имя, статус, суть
+    memes.py show "Имя" ...    # полные карточки только выбранных мемов
     memes.py check             # проверить поля и статусы
 
 По умолчанию папка ~/.config/opencode/memes, можно переопределить --dir.
@@ -97,23 +98,29 @@ def check(dirpath: Path) -> int:
     return 0
 
 
+def render(name: str, fields: dict, with_cases: bool) -> str:
+    if fields.get("Статус") == ARCHIVED:
+        return f"## {name}\n**Статус:** устарел\n**Причина:** {fields.get('Причина', 'причина не записана')}"
+    lines = [f"## {name}"]
+    for key in REQUIRED + OPTIONAL:
+        value = fields.get(key)
+        if not value:
+            continue
+        if key == "Где всплыло" and not with_cases:
+            continue
+        if key == "Причина":
+            continue
+        lines.append(f"**{key}:** {value}")
+    return "\n".join(lines)
+
+
 def build(dirpath: Path, with_cases: bool) -> str:
     alive, dead = [], []
     for path, name, fields in load(dirpath):
         if fields.get("Статус") == ARCHIVED:
             dead.append(f"- {name} — {fields.get('Причина', 'причина не записана')}")
             continue
-        lines = [f"## {name}"]
-        for key in REQUIRED + OPTIONAL:
-            value = fields.get(key)
-            if not value:
-                continue
-            if key == "Где всплыло" and not with_cases:
-                continue
-            if key == "Причина":
-                continue
-            lines.append(f"**{key}:** {value}")
-        alive.append("\n".join(lines))
+        alive.append(render(name, fields, with_cases))
     out = ["# Мемы", ""]
     out.append("\n\n".join(alive) if alive else "_пока пусто_")
     if dead:
@@ -121,9 +128,37 @@ def build(dirpath: Path, with_cases: bool) -> str:
     return "\n".join(out) + "\n"
 
 
+def show(dirpath: Path, queries: list, with_cases: bool) -> int:
+    memes = load(dirpath)
+    out, errors = [], []
+    for query in queries:
+        q = query.strip().casefold()
+        if not q:
+            continue
+        exact = [m for m in memes if q in (m[1].casefold(), m[0].stem.casefold())]
+        matches = exact or [
+            m for m in memes
+            if q in m[1].casefold() or q in m[0].stem.casefold()
+        ]
+        if not matches:
+            errors.append(f"не найден мем: {query}")
+        elif len(matches) > 1 and not exact:
+            errors.append(f"неоднозначно «{query}»: " + ", ".join(m[1] for m in matches))
+        else:
+            _, name, fields = matches[0]
+            out.append(render(name, fields, with_cases))
+    if out:
+        print("\n\n".join(out))
+    if errors:
+        print("\n".join(errors), file=sys.stderr)
+        return 1
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("command", choices=["build", "list", "check"])
+    ap.add_argument("command", choices=["build", "list", "show", "check"])
+    ap.add_argument("names", nargs="*", help="имена мемов для show")
     ap.add_argument("--dir", type=Path, default=DEFAULT_DIR)
     ap.add_argument("--cases", action="store_true", help="включить «Где всплыло»")
     args = ap.parse_args()
@@ -135,6 +170,11 @@ def main():
         for path, name, fields in load(dirpath):
             print(f"- {name} · {fields.get('Статус', '?')} · {fields.get('Суть', '')}")
         return
+    if args.command == "show":
+        if not args.names:
+            print("укажи имя мема: memes.py show \"Имя\" ...", file=sys.stderr)
+            sys.exit(2)
+        sys.exit(show(dirpath, args.names, args.cases))
     target = dirpath / (BUNDLE_CASES if args.cases else BUNDLE)
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(build(dirpath, args.cases), encoding="utf-8")
